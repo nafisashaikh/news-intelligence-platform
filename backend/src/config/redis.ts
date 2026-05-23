@@ -21,7 +21,7 @@ export const connectRedis = async (): Promise<void> => {
       },
     }) as RedisClientType;
 
-    redisClient.on('error', (err) => {
+    redisClient.on('error', () => {
       // Only log once to avoid spamming
     });
 
