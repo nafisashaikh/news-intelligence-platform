@@ -14,8 +14,10 @@ export interface IUser extends Document {
     categories: string[];
     sources: string[];
     language: string;
+    locale: string;
     darkMode: boolean;
     emailDigest: 'daily' | 'weekly' | 'never';
+    digestTags: string[];
   };
   savedArticles: mongoose.Types.ObjectId[];
   isVerified: boolean;
@@ -66,8 +68,10 @@ const userSchema = new Schema<IUser>(
       categories: [{ type: String }],
       sources: [{ type: String }],
       language: { type: String, default: 'en' },
+      locale: { type: String, default: 'en-US' },
       darkMode: { type: Boolean, default: false },
       emailDigest: { type: String, enum: ['daily', 'weekly', 'never'], default: 'weekly' },
+      digestTags: [{ type: String, lowercase: true, trim: true, maxlength: 50 }],
     },
     savedArticles: [{ type: Schema.Types.ObjectId, ref: 'Article' }],
     isVerified: { type: Boolean, default: false },
