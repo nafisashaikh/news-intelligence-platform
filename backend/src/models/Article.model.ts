@@ -50,8 +50,18 @@ export interface IAiAnalysis {
   credibilityScore: number;        // 0–100
   factCheckScore:   number;        // 0–100
   originalityScore: number;        // 0–100 (vs other articles)
+  localizedSummaries: Map<string, string>;  // locale → localized summary
   analyzedAt?:      Date;
   modelVersion?:    string;        // e.g. 'gpt-4o-mini-2024-07'
+}
+
+export type FactCheckStatus = 'verified' | 'mixed' | 'unverified' | 'pending';
+
+export interface IFactCheck {
+  status:      FactCheckStatus;
+  score:       number;    // 0–100 confidence that claims are accurate
+  explanation: string;    // brief rationale
+  checkedAt:   Date;
 }
 
 export interface IEngagement {
@@ -114,6 +124,7 @@ export interface IArticle extends Document {
   // AI Intelligence
   aiAnalysis:      IAiAnalysis;
   sentiment:       ISentiment;
+  factCheck?:      IFactCheck;
 
   // Engagement
   engagement:      IEngagement;
@@ -426,8 +437,26 @@ const articleSchema = new Schema<IArticle, IArticleModel>(
         max:     [100, 'Originality score cannot exceed 100'],
         default: 50,
       },
+      localizedSummaries: {
+        type:    Map,
+        of:      String,
+        default: {},
+      },
       analyzedAt:   { type: Date, index: true, sparse: true },
       modelVersion: { type: String, maxlength: 50 },
+    },
+
+    // ── Fact Check ────────────────────────────────────────────────────────────
+    factCheck: {
+      status: {
+        type:    String,
+        enum:    ['verified', 'mixed', 'unverified', 'pending'],
+        default: 'pending',
+        index:   true,
+      },
+      score:       { type: Number, min: 0, max: 100, default: 50 },
+      explanation: { type: String, maxlength: 500, default: '' },
+      checkedAt:   { type: Date, index: true, sparse: true },
     },
 
     // ── Sentiment ─────────────────────────────────────────────────────────────

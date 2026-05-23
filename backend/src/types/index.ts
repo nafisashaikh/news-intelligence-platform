@@ -155,6 +155,8 @@ export interface UserPreferences {
   categories: string[];
   sources: string[];
   language: string;
+  locale: string;
   darkMode: boolean;
   emailDigest: 'daily' | 'weekly' | 'never';
+  digestTags: string[];
 }

@@ -111,10 +111,59 @@ export const buildAnalysisPrompt = (
  */
 export const buildBriefingPrompt = (
   articleLines: string[],
-  maxArticles = 15
+  maxArticles = 15,
+  language?: string
 ): string => {
   const lines = articleLines.slice(0, maxArticles);
-  return `Write a 120-150 word executive news briefing covering these top stories. Professional tone, no bullet points:\n\n${lines.join('\n')}`;
+  const langNote = language && language !== 'en'
+    ? ` Write in ${language} language.`
+    : '';
+  return `Write a 120-150 word executive news briefing covering these top stories. Professional tone, no bullet points.${langNote}\n\n${lines.join('\n')}`;
+};
+
+/**
+ * Localized summary prompt — generates a concise summary in the target language.
+ */
+export const buildLocalizedSummaryPrompt = (
+  title: string,
+  description: string,
+  content: string,
+  targetLocale: string
+): string => {
+  const t = title.substring(0, TOKEN_BUDGETS.MAX_TITLE_CHARS).trim();
+  const d = description.substring(0, TOKEN_BUDGETS.MAX_DESCRIPTION_CHARS).trim();
+  const c = content.substring(0, 1000).trim();
+  return `Summarize this news article in 2-3 sentences in the locale "${targetLocale}". Be concise and factual.\n\nTITLE: ${t}\nDESCRIPTION: ${d}\n${c ? `CONTENT:\n${c}` : ''}`;
+};
+
+/**
+ * Fact-check system prompt.
+ */
+export const FACT_CHECK_SYSTEM_PROMPT =
+  `You are an expert fact-checker. Assess the factual accuracy of news article claims. Respond ONLY with minified JSON:
+{"status":<"verified"|"mixed"|"unverified">,"score":<integer 0-100>,"explanation":"<1-2 sentence rationale>"}
+
+Rules:
+- verified (80-100): Claims are well-supported, sourced, or widely corroborated
+- mixed (40-79): Some claims are accurate but others are unverifiable or disputed
+- unverified (0-39): Claims are speculative, unverified, or potentially misleading
+- score: confidence percentage that the primary claims are accurate
+- explanation: concise, factual, no personal opinions`;
+
+/**
+ * Fact-check prompt builder.
+ */
+export const buildFactCheckPrompt = (
+  title: string,
+  description: string,
+  content: string,
+  sourceName: string,
+  sourceCredibilityScore: number
+): string => {
+  const t = title.substring(0, TOKEN_BUDGETS.MAX_TITLE_CHARS).trim();
+  const d = description.substring(0, TOKEN_BUDGETS.MAX_DESCRIPTION_CHARS).trim();
+  const c = content.substring(0, 1500).trim();
+  return `Source: "${sourceName}" (credibility score: ${sourceCredibilityScore}/100)\n\nTITLE: ${t}\nDESCRIPTION: ${d}\n${c ? `CONTENT:\n${c}` : ''}`;
 };
 
 /**

@@ -99,6 +99,18 @@ export const env = {
   ENABLE_AI:        optionalBool('ENABLE_AI', true),
   ENABLE_CRON:      optionalBool('ENABLE_CRON', true),
   ENABLE_CACHE:     optionalBool('ENABLE_CACHE', true),
+  ENABLE_WEBSOCKET: optionalBool('ENABLE_WEBSOCKET', true),
+  ENABLE_EMAIL:     optionalBool('ENABLE_EMAIL', false),
+
+  // SMTP / Email
+  SMTP_HOST:     optional('SMTP_HOST', 'smtp.gmail.com'),
+  SMTP_PORT:     optionalInt('SMTP_PORT', 587),
+  SMTP_USER:     optional('SMTP_USER', ''),
+  SMTP_PASS:     optional('SMTP_PASS', ''),
+  SMTP_FROM:     optional('SMTP_FROM', 'NewsIntel <noreply@newsintel.app>'),
+
+  // Digest job schedule
+  DIGEST_CRON: optional('DIGEST_CRON', '0 7 * * *'),  // daily at 07:00 UTC
 } as const;
 
 export type Env = typeof env;

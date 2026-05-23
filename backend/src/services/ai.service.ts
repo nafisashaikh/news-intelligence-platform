@@ -35,8 +35,12 @@ import {
   buildBriefingPrompt,
   buildTrendingPrompt,
   buildChatSystemPrompt,
+  FACT_CHECK_SYSTEM_PROMPT,
+  buildFactCheckPrompt,
+  buildLocalizedSummaryPrompt,
   TOKEN_BUDGETS,
 } from './ai.prompts';
+import type { FactCheckStatus } from '../models/Article.model';
 import {
   extractJson,
   validateAnalysisResponse,
@@ -184,12 +188,14 @@ export const analyzeArticle = async (
  * Does NOT pass full article content — uses title + AI summary only (cost saving).
  */
 export const generateBriefing = async (
-  articles: Array<{ title: string; description: string; category?: string }>
+  articles: Array<{ title: string; description: string; category?: string }>,
+  locale?: string
 ): Promise<string> => {
   if (articles.length === 0) return 'No recent articles available for briefing.';
 
   // Cache key includes the article titles (changes when news changes)
-  const cacheKey = `ai:v2:briefing:${fingerprint(articles.map((a) => a.title).join('|'))}`;
+  const localeSuffix = locale && locale !== 'en' ? `:${locale}` : '';
+  const cacheKey = `ai:v2:briefing:${fingerprint(articles.map((a) => a.title).join('|'))}${localeSuffix}`;
   const cached = await cacheGet<string>(cacheKey);
   if (cached) return cached;
 
@@ -201,7 +207,12 @@ export const generateBriefing = async (
       return `${i + 1}.${cat} ${a.title}: ${a.description.substring(0, 150).trim()}`;
     });
 
-  const userPrompt = buildBriefingPrompt(articleLines);
+  // Derive language code from locale (e.g. 'fr-FR' → 'French')
+  const langLabel = locale && locale !== 'en' && locale !== 'en-US'
+    ? getLanguageLabel(locale)
+    : undefined;
+
+  const userPrompt = buildBriefingPrompt(articleLines, 15, langLabel);
 
   const briefing = await callOpenAI({
     systemPrompt:  BRIEFING_SYSTEM_PROMPT,
@@ -394,4 +405,113 @@ export const batchAnalyzeArticles = async (
   log.info(`Batch analysis: ${success} done (${cached} from cache), ${failed} failed`);
 
   return results;
+};
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 6. LOCALIZED SUMMARY
+// ═════════════════════════════════════════════════════════════════════════════
+/**
+ * Generates a concise AI summary in the specified locale.
+ * Cached by content fingerprint + locale to avoid redundant API calls.
+ */
+export const generateLocalizedSummary = async (
+  title: string,
+  description: string,
+  content: string,
+  targetLocale: string
+): Promise<string> => {
+  if (!AI_CONFIG.enabled) return description.substring(0, 200) || title;
+
+  const cacheKey = `ai:v2:localized:${fingerprint(title + content.substring(0, 500))}:${targetLocale}`;
+  const cached = await cacheGet<string>(cacheKey);
+  if (cached) return cached;
+
+  const userPrompt = buildLocalizedSummaryPrompt(title, description, content, targetLocale);
+
+  const summary = await callOpenAI({
+    systemPrompt:  'You are a professional multilingual journalist. Write concise, accurate summaries.',
+    userPrompt,
+    maxTokens:     150,
+    temperature:   0.4,
+    jsonMode:      false,
+    operationName: 'generateLocalizedSummary',
+  });
+
+  const cleaned = summary.trim();
+  await cacheSet(cacheKey, cleaned, CACHE_TTL.ANALYSIS);
+  return cleaned;
+};
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 7. FACT CHECKING
+// ═════════════════════════════════════════════════════════════════════════════
+export interface FactCheckResult {
+  status:      FactCheckStatus;
+  score:       number;
+  explanation: string;
+}
+
+/**
+ * Assesses factual accuracy of an article using AI and source credibility metadata.
+ * Returns a status, confidence score (0–100), and brief explanation.
+ */
+export const checkArticleFacts = async (
+  title: string,
+  description: string,
+  content: string,
+  sourceName: string,
+  sourceCredibilityScore: number
+): Promise<FactCheckResult> => {
+  const fallback: FactCheckResult = { status: 'pending', score: 50, explanation: 'Fact-check not available.' };
+  if (!AI_CONFIG.enabled) return fallback;
+
+  const cacheKey = `ai:v2:factcheck:${fingerprint(title + content.substring(0, 500))}`;
+  const cached = await cacheGet<FactCheckResult>(cacheKey);
+  if (cached) return cached;
+
+  const userPrompt = buildFactCheckPrompt(title, description, content, sourceName, sourceCredibilityScore);
+
+  try {
+    const rawContent = await callOpenAI({
+      systemPrompt:  FACT_CHECK_SYSTEM_PROMPT,
+      userPrompt,
+      maxTokens:     150,
+      temperature:   0.2,
+      jsonMode:      true,
+      operationName: 'checkArticleFacts',
+    });
+
+    const parsed = extractJson(rawContent) as Record<string, unknown>;
+    const status = (['verified', 'mixed', 'unverified'] as FactCheckStatus[]).includes(parsed.status as FactCheckStatus)
+      ? (parsed.status as FactCheckStatus)
+      : 'pending';
+    const score = typeof parsed.score === 'number'
+      ? Math.max(0, Math.min(100, Math.round(parsed.score)))
+      : 50;
+    const explanation = typeof parsed.explanation === 'string'
+      ? parsed.explanation.substring(0, 500)
+      : 'Unable to assess.';
+
+    const result: FactCheckResult = { status, score, explanation };
+    await cacheSet(cacheKey, result, CACHE_TTL.ANALYSIS);
+    return result;
+  } catch (err) {
+    log.warn(`Fact-check failed for "${title.substring(0, 60)}":`, err);
+    return fallback;
+  }
+};
+
+// ─── Locale helper ────────────────────────────────────────────────────────────
+/** Converts a BCP 47 locale code to a human-readable language name for prompts */
+export const getLanguageLabel = (locale: string): string => {
+  const map: Record<string, string> = {
+    'ar': 'Arabic', 'zh': 'Chinese', 'zh-CN': 'Simplified Chinese', 'zh-TW': 'Traditional Chinese',
+    'fr': 'French', 'de': 'German', 'hi': 'Hindi', 'id': 'Indonesian',
+    'it': 'Italian', 'ja': 'Japanese', 'ko': 'Korean', 'ms': 'Malay',
+    'nl': 'Dutch', 'pl': 'Polish', 'pt': 'Portuguese', 'pt-BR': 'Brazilian Portuguese',
+    'ru': 'Russian', 'es': 'Spanish', 'sv': 'Swedish', 'th': 'Thai',
+    'tr': 'Turkish', 'uk': 'Ukrainian', 'vi': 'Vietnamese',
+  };
+  // Try exact match, then language-only prefix
+  return map[locale] ?? map[locale.split('-')[0]] ?? locale;
 };
