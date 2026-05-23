@@ -110,7 +110,7 @@ userSchema.methods.comparePassword = async function (candidatePassword: string):
 userSchema.methods.generateAccessToken = function (): string {
   return jwt.sign(
     { id: this._id, role: this.role },
-    (process.env.JWT_SECRET ?? 'fallback_secret'),
+    (process.env.JWT_SECRET ?? 'fallback_secret') as string,
     { expiresIn: (process.env.JWT_EXPIRE ?? '7d') as any }
   );
 };
@@ -118,7 +118,7 @@ userSchema.methods.generateAccessToken = function (): string {
 userSchema.methods.generateRefreshToken = function (): string {
   return jwt.sign(
     { id: this._id },
-    (process.env.JWT_REFRESH_SECRET ?? 'fallback_refresh_secret'),
+    (process.env.JWT_REFRESH_SECRET ?? 'fallback_refresh_secret') as string,
     { expiresIn: (process.env.JWT_REFRESH_EXPIRE ?? '30d') as any }
   );
 };
