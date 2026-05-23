@@ -244,7 +244,7 @@ export const chatWithNewsAI = async (
 
   // Trim history: keep last 10 messages to limit context window cost
   const trimmedHistory = history.slice(-10).map((m) => ({
-    role:    m.role as 'user' | 'assistant',
+    role:    m.role,
     content: m.content.substring(0, 1000), // Cap per-message length
   }));
 

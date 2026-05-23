@@ -16,7 +16,7 @@ const mongooseOptions: mongoose.ConnectOptions = {
   family: 4,           // Use IPv4, skip IPv6
 };
 
-let mongod: any = null;
+const mongod: any = null;
 
 // ─── Connect ────────────────────────────────────────────────────────────────────
 export const connectDatabase = async (): Promise<void> => {
