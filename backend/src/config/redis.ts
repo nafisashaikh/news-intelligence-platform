@@ -2,6 +2,7 @@ import { createClient, RedisClientType } from 'redis';
 import { logger } from './logger';
 
 let redisClient: RedisClientType | null = null;
+let hasLoggedRedisError = false;
 const memoryCache = new Map<string, { value: string; expiresAt: number }>();
 
 export const connectRedis = async (): Promise<void> => {
@@ -21,11 +22,17 @@ export const connectRedis = async (): Promise<void> => {
       },
     }) as RedisClientType;
 
-    redisClient.on('error', (err) => {
-      // Only log once to avoid spamming
+    redisClient.on('error', (error) => {
+      if (!hasLoggedRedisError) {
+        logger.warn('Redis connection error, using fallback cache where possible', { error });
+        hasLoggedRedisError = true;
+      }
     });
 
-    redisClient.on('connect', () => logger.info('✅ Redis connected'));
+    redisClient.on('connect', () => {
+      hasLoggedRedisError = false;
+      logger.info('✅ Redis connected');
+    });
 
     await redisClient.connect();
   } catch (error) {
